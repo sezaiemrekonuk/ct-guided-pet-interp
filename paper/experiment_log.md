@@ -936,3 +936,77 @@ bound: 96 of 100 FDG livers in range, one below, three above. The liver range is
 exclusion, so no split or derived data depends on it either. I left
 configs/p1_qc_suv_deep_psma.yaml as it was run, with [1.5, 3.0], because it has to match the
 snapshot archived with that run. Any new QC config takes 1.3.
+
+## 2026-11-29 — A second CT foundation model: wiring CoralBay in as the CT branch
+
+CT-FM gave us a clear answer to one question and left another open. It fixed the damage the raw CT
+did, but it never clearly beat the U-Net that sees no CT, and feeding it native-resolution CT didn't
+change that either. Before I write "the PET carries what the interpolation needs" into the
+Discussion, I want to know whether that's a property of the problem or of CT-FM. So today I set up
+the same experiment with a second, independently trained CT encoder: CoralBay from kaiko.ai
+(Gatopoulos et al. 2026, arXiv 2606.03888). It came out in June, and it wasn't on the shortlist I made on
+1 November.
+
+I read the paper, the model card and the code in the Hugging Face repository, and checked these
+facts against them. CoralBay is a 3D Swin UNETR encoder. In MONAI terms it is the SwinUNETR-V2
+variant, which adds a residual conv block at the start of each Swin stage (Hatamizadeh et al. 2022;
+He et al. 2023). It was pretrained with a DINO-style self-distillation objective on about 11,300 CTs
+from AbdomenAtlas Mini 1.0, HNSCC, LUNA16, STOIC 2021, LIDC-IDRI, the Stony Brook COVID-19 set and
+TCGA-HNSC. That list has no PET/CT collection, and in particular no DEEP-PSMA or autoPET, so the
+leakage problem that ruled out Liu et al. doesn't arise here. The weights are MIT-licensed. The
+paper evaluates segmentation with the encoder frozen and only a decoder trained, which is the same
+way we use it. Three things the paper doesn't state: the voxel spacing used in pretraining, the
+orientation, and the input HU normalisation. The model card's example resamples to 1.5 mm and maps
+[−1000, 1000] HU to [0, 1], and that same window appears among the paper's pretraining
+augmentations. So I used [−1000, 1000], which is exactly where our cache already clips the CT.
+Unlike CT-FM, which wanted up to 2048 HU, CoralBay loses nothing to that clip.
+
+The design is deliberately a twin of p5_unet_ctfm_k*, so that the only thing that changes is the
+encoder. The new configs p5_unet_coralbay_k2/3/4 use the same 16-slice CT slab on the PET grid, the
+same z-mean pooling of each feature level, and the same zero-initialised 1 × 1 convs into the five
+U-Net encoder levels, so the untrained network is still exactly the cubic baseline. The training,
+seed and test split are the same too. CoralBay has six feature levels, at strides 1 to 32. I use the
+first five, which line up with the U-Net's strides 1 to 16. The sixth, the stride-32 conv block
+encoder10, has no U-Net level to go into, and it holds 510M of the checkpoint's 848M parameters. So
+I don't build it at all. That leaves 337.7M frozen parameters and 8.84M trainable ones (CT-FM had
+8.1M trainable). I chose the 4 mm CT rather than the native CT because native resolution didn't pay
+off for CT-FM and would cost sixteen times as much again here. I chose z-mean rather than
+z-resolved because it's the CT-FM arm we have at all three k.
+
+I didn't load CoralBay through transformers with trust_remote_code. The repository's code is plain
+MONAI underneath: a SwinTransformer plus UnetrBasicBlocks. So I build the same modules from MONAI
+directly and load the safetensors file into them, pinned to revision eb7ef5f. To check that this
+works without pulling 3.4 GB onto my laptop, I read only the safetensors header. All 143 tensors
+outside encoder10 match our module's keys and shapes exactly. I also fetched one small tensor, the
+first conv of encoder1, to see whether the UNETR conv blocks were actually trained or left at their
+initialisation. Its weights reach ±0.68, against a bound of 0.19 for PyTorch's default init, so they
+were trained. I have not yet loaded the full checkpoint. The first Colab run does that, and the load
+is strict, so a mismatch would stop it right away rather than train on random features.
+
+One thing needed real thought. CoralBay's conv blocks use instance norm, so their features depend
+on what's in the field of view. Training sees 192 × 192 crops. If evaluation fed the whole slice,
+the encoder would normalise over a different field of view than it ever saw during training. So at
+evaluation the encoder now runs in 192 × 192 windows, using MONAI's sliding window at 50 % overlap
+with Gaussian blending, which is the model card's own inference path. In training a crop is exactly
+one window, so nothing changes there. MONAI places the last window flush with the image edge, which
+for an arbitrary slice size starts it off the 16-pixel grid and shifts the stride-16 level by a
+fraction of a pixel. To avoid that, I pad the slice with air until every window starts on a multiple
+of 16, then crop each level back. A test checks that wherever only the first or only the last window
+reaches, the stitched features equal that window's own at every stride. I broke the padding on
+purpose and the test failed.
+
+The cost is the real price. I counted 2.63 TFLOP for one 16 × 192 × 192 slab through CoralBay,
+against the 0.23 I estimated for CT-FM on the same slab and 3.65 for native CT-FM. Scaling from the
+native runs' 7 minutes per epoch, I expect something like 5 minutes per epoch on an A100, so roughly
+four GPU-hours per run plus a slower evaluation. That's an estimate, not a measurement. The first
+run will tell us. I queued k = 4 first in 03_train, then k = 3 and k = 2.
+
+What I verified: the full test suite passes on CPU, including end-to-end train, resume and evaluate
+of p5_unet_coralbay_k2 at k = 2, 3 and 4, with the real CoralBay architecture shrunk to feature size
+12 and random weights. Nothing has run on real data. My hypothesis is the one I had for CT-FM: a
+pretrained CT representation should give the U-Net something the PET doesn't already have, and
+it should show up at k = 4 first. The comparisons are p5_unet_ctfm_k*, p4_unet_noct_k* and
+p4_unet_k*, patient-paired Wilcoxon with Bonferroni as everywhere else. They'll be one seed against
+three on the no-CT side, the same caveat as CT-FM. If CoralBay also only ties the no-CT U-Net, that's
+two independent foundation models saying the same thing, and that's a much stronger Discussion
+paragraph than one.
