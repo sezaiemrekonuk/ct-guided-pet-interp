@@ -28,6 +28,9 @@ Always apply measurement consistency, in the loss or after inference:
    `scripts/make_tables.py` turns those into `paper/tables/` as CSV and LaTeX (booktabs). Tables
    are NEVER written by hand — a wrong number is fixed in the metrics or the generator. An
    analysis notebook calls that generator; it never grows its own copy of it.
+   `EXPERIMENTS.md` is generated the same way, by `scripts/make_experiments_index.py`: every
+   config with its owner, status and headline numbers, regenerated in the same commit as a new
+   config or new results, so every run is visible from a checkout without reading history.
 
 3. **Figures are generated.** Comparison figures (axial / coronal / sagittal + error map + lesion
    zoom) come from `scripts/make_figures.py` into `paper/figures/` as 300-dpi PDFs. No
@@ -89,7 +92,9 @@ Always apply measurement consistency, in the loss or after inference:
     train, evaluate), `notebooks/analysis/` for paper assets — one notebook per section or
     figure, created when the result it describes exists, never pre-created empty. A cell may
     contain setup, config selection, a call into `src/petinterp` and display; a `def` or `class`
-    in a cell is forbidden and moves to `src/` before the commit. Notebooks are committed with
+    in a cell is forbidden and moves to `src/` before the commit. The run queue is a form field,
+    filled per session and never committed (`runtime.queue()`): a committed list is overwritten by
+    the next experiment and collides between people. Notebooks are committed with
     outputs stripped; the executed copy goes to `runs/<exp_id>/notebook.html` on Drive. The
     reference environment is a Colab GPU — TPU is not supported and no `torch_xla` path is
     opened. The Mac is for development and smoke runs only; the 4070/5080 are optional and run
