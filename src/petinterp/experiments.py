@@ -15,6 +15,7 @@ Status:
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import re
@@ -64,17 +65,31 @@ def config_hash(text: str) -> str:
 
 
 def _added(repo: Path, rel: str) -> tuple[str, str]:
-    """(author, date) of the commit that added `rel`; ('?', '?') if git cannot say."""
+    """(author, date) of the commit that added `rel`; (current user, today) if not committed yet."""
     try:
         out = subprocess.run(["git", "-C", str(repo), "log", "--diff-filter=A", "--no-renames",
                               "--format=%aN|%ad", "--date=short", "--", rel],
                              capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        return "?", "?"
+        out = ""  # no commits yet
     if not out:
-        return "?", "?"
+        return _current_user(repo), dt.date.today().isoformat()
     author, date = out.splitlines()[-1].split("|", 1)
     return author, date
+
+
+def _current_user(repo: Path) -> str:
+    """A config not committed yet belongs to whoever is about to commit it, through .mailmap."""
+    try:
+        def cfg(key):
+            return subprocess.run(["git", "-C", str(repo), "config", key], capture_output=True,
+                                  text=True, check=True).stdout.strip()
+        ident = subprocess.run(["git", "-C", str(repo), "check-mailmap",
+                                f"{cfg('user.name')} <{cfg('user.email')}>"],
+                               capture_output=True, text=True, check=True).stdout.strip()
+        return ident.rsplit(" <", 1)[0]
+    except (OSError, subprocess.CalledProcessError):
+        return "?"
 
 
 def _fmt(x: float | None, digits: int, scale: float = 1.0) -> str:
@@ -143,7 +158,8 @@ def render(exps: list[Experiment], repo: Path = REPO) -> str:
         "Regenerate after adding a config or committing results: "
         "`python scripts/make_experiments_index.py`.",
         "",
-        f"**{len(exps)} configs** — " + ", ".join(f"{n} {s}" for s, n in sorted(counts.items())) + ".",
+        f"**{len(exps)} configs** — "
+        + ", ".join(f"{n} {s}" for s, n in sorted(counts.items())) + ".",
         "",
     ]
     for ph in sorted({e.phase for e in exps}, key=lambda x: (x is None, x)):

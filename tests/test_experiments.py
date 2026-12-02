@@ -56,3 +56,15 @@ def test_render_groups_by_phase(tmp_path):
     assert "## Phase 4 — unet" in md and "## Phase 2" in md
     assert "[`p4_unet_k4`](configs/p4_unet_k4.yaml)" in md
     assert "**3 configs** — 1 data job, 1 done, 1 no results." in md
+
+
+def test_uncommitted_config_belongs_to_current_user(tmp_path):
+    import datetime as dt
+    import subprocess
+    repo = _repo(tmp_path)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "someone"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "s@x.org"], check=True)
+    (repo / ".mailmap").write_text("Some One <s@x.org>\n", encoding="utf-8")
+    e = {x.exp_id: x for x in collect(repo)}["p4_unet_k4"]
+    assert (e.owner, e.added) == ("Some One", dt.date.today().isoformat())
