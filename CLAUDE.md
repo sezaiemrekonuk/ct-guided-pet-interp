@@ -109,6 +109,24 @@ Always apply measurement consistency, in the loss or after inference:
     additionally committed under `results/<exp_id>/` so the table generator runs from a git
     checkout alone, with no Drive access.
 
+## Adding an experiment
+
+The procedure for a new run, by a person or an agent. Every step is one of the rules above; this is
+the order they apply in.
+
+1. Write `configs/p<N>_<name>.yaml` (rule 1). Its first comment line says what the run is and why,
+   in one sentence — EXPERIMENTS.md shows that sentence. Never edit a config that has started
+   training: train.py refuses to resume once the config's hash changes; make a new config.
+2. Do **not** touch cell 2 of `03_train.ipynb` or `04_evaluate.ipynb`. Give the person the queue
+   to paste into the `QUEUE` field instead, e.g. `p5_unet_x_k4, p5_unet_x_k3, p5_unet_x_k2`.
+3. Write the `paper/experiment_log.md` entry (rule 5), including the queue order and why.
+4. Run `python scripts/make_experiments_index.py` and commit `EXPERIMENTS.md` with the config.
+   The pre-commit hook fails the commit if it is stale (`pre-commit install`, once per machine).
+5. When results arrive: commit `results/<exp_id>/metrics.json`, regenerate tables (rule 2) and
+   EXPERIMENTS.md in the same commit.
+
+To answer "what has run / what is pending / who ran it", read `EXPERIMENTS.md`, not git log.
+
 ## Domain guardrails
 
 Non-negotiable. Violating one invalidates the experiment, not just the code.
