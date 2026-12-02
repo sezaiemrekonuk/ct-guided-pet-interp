@@ -106,6 +106,31 @@ def start(config: str) -> Run:
     return run
 
 
+def queue(field: str = "") -> list[str]:
+    """This session's run queue: the notebook's form field, else $PETINTERP_CONFIGS.
+
+    The queue is per person and per session, so it is never committed: two people editing one
+    committed list overwrote each other and lost the record of what ran. What has run is in
+    EXPERIMENTS.md, why it ran is in paper/experiment_log.md.
+
+    Entries are separated by commas or whitespace and are config paths (configs/x.yaml) or bare
+    exp_ids (x). Every entry must name an existing config; order is kept, duplicates dropped.
+    """
+    raw = field.strip() or os.environ.get("PETINTERP_CONFIGS", "").strip()
+    if not raw:
+        raise ValueError("empty queue: fill the QUEUE field (exp_ids or configs/*.yaml, comma-"
+                         "separated), or set $PETINTERP_CONFIGS for a headless run")
+    out, missing = [], []
+    for e in raw.replace(",", " ").split():
+        rel = e if e.endswith((".yaml", ".yml")) else f"configs/{e}.yaml"
+        (out if (REPO / rel).is_file() else missing).append(rel)
+    if missing:
+        raise FileNotFoundError(f"no such config: {', '.join(missing)}")
+    out = list(dict.fromkeys(out))
+    print("queue:", *out, sep="\n  ")
+    return out
+
+
 def archive_notebook(dest: Path, ipynb: Path | None = None) -> None:
     """The executed notebook, outputs included -> dest/notebook.html (rule 11).
 

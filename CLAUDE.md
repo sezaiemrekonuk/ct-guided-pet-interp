@@ -28,6 +28,9 @@ Always apply measurement consistency, in the loss or after inference:
    `scripts/make_tables.py` turns those into `paper/tables/` as CSV and LaTeX (booktabs). Tables
    are NEVER written by hand — a wrong number is fixed in the metrics or the generator. An
    analysis notebook calls that generator; it never grows its own copy of it.
+   `EXPERIMENTS.md` is generated the same way, by `scripts/make_experiments_index.py`: every
+   config with its owner, status and headline numbers, regenerated in the same commit as a new
+   config or new results, so every run is visible from a checkout without reading history.
 
 3. **Figures are generated.** Comparison figures (axial / coronal / sagittal + error map + lesion
    zoom) come from `scripts/make_figures.py` into `paper/figures/` as 300-dpi PDFs. No
@@ -89,7 +92,9 @@ Always apply measurement consistency, in the loss or after inference:
     train, evaluate), `notebooks/analysis/` for paper assets — one notebook per section or
     figure, created when the result it describes exists, never pre-created empty. A cell may
     contain setup, config selection, a call into `src/petinterp` and display; a `def` or `class`
-    in a cell is forbidden and moves to `src/` before the commit. Notebooks are committed with
+    in a cell is forbidden and moves to `src/` before the commit. The run queue is a form field,
+    filled per session and never committed (`runtime.queue()`): a committed list is overwritten by
+    the next experiment and collides between people. Notebooks are committed with
     outputs stripped; the executed copy goes to `runs/<exp_id>/notebook.html` on Drive. The
     reference environment is a Colab GPU — TPU is not supported and no `torch_xla` path is
     opened. The Mac is for development and smoke runs only; the 4070/5080 are optional and run
@@ -103,6 +108,24 @@ Always apply measurement consistency, in the loss or after inference:
     append-only `log.txt`, `checkpoints/`, `metrics.json` and `notebook.html`. `metrics.json` is
     additionally committed under `results/<exp_id>/` so the table generator runs from a git
     checkout alone, with no Drive access.
+
+## Adding an experiment
+
+The procedure for a new run, by a person or an agent. Every step is one of the rules above; this is
+the order they apply in.
+
+1. Write `configs/p<N>_<name>.yaml` (rule 1). Its first comment line says what the run is and why,
+   in one sentence — EXPERIMENTS.md shows that sentence. Never edit a config that has started
+   training: train.py refuses to resume once the config's hash changes; make a new config.
+2. Do **not** touch cell 2 of `03_train.ipynb` or `04_evaluate.ipynb`. Give the person the queue
+   to paste into the `QUEUE` field instead, e.g. `p5_unet_x_k4, p5_unet_x_k3, p5_unet_x_k2`.
+3. Write the `paper/experiment_log.md` entry (rule 5), including the queue order and why.
+4. Run `python scripts/make_experiments_index.py` and commit `EXPERIMENTS.md` with the config.
+   The pre-commit hook fails the commit if it is stale (`pre-commit install`, once per machine).
+5. When results arrive: commit `results/<exp_id>/metrics.json`, regenerate tables (rule 2) and
+   EXPERIMENTS.md in the same commit.
+
+To answer "what has run / what is pending / who ran it", read `EXPERIMENTS.md`, not git log.
 
 ## Domain guardrails
 
