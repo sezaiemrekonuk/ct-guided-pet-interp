@@ -234,3 +234,44 @@
   year    = {2015},
   doi     = {10.1007/s00259-014-2961-x}
 }
+
+% CoralBay, the frozen CT branch of p5_unet_coralbay_k* (log 2026-11-29). Metadata from the arXiv
+% API; licence from the LICENSE file of the Hugging Face repository at the pinned revision.
+@misc{gatopoulos2026coralbay,
+  author        = {Gatopoulos, Ioannis and K{\"a}nzig, Nicolas and Ot{\'a}lora, Sebastian and Tang, Fei},
+  title         = {{CoralBay}: A Self-Supervised {CT} Foundation Model},
+  year          = {2026},
+  eprint        = {2606.03888},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  doi           = {10.48550/arXiv.2606.03888},
+  note          = {Weights: huggingface.co/kaiko-ai/coralbay (MIT),
+                   revision eb7ef5f523ae3acf8b39db3c311d0bb42d507075}
+}
+
+% CoralBay's encoder is MONAI's Swin UNETR encoder with use_v2 (stage-wise residual conv blocks);
+% we build it from those MONAI modules. Metadata from Crossref, which gives no LNCS volume.
+@inproceedings{hatamizadeh2022swinunetr,
+  author    = {Hatamizadeh, Ali and Nath, Vishwesh and Tang, Yucheng and Yang, Dong and
+               Roth, Holger R. and Xu, Daguang},
+  title     = {Swin {UNETR}: Swin Transformers for Semantic Segmentation of Brain Tumors in {MRI} Images},
+  booktitle = {Brainlesion: Glioma, Multiple Sclerosis, Stroke and Traumatic Brain Injuries},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {272--284},
+  publisher = {Springer},
+  year      = {2022},
+  doi       = {10.1007/978-3-031-08999-2_22}
+}
+
+@inproceedings{he2023swinunetrv2,
+  author    = {He, Yufan and Nath, Vishwesh and Yang, Dong and Tang, Yucheng and Myronenko, Andriy and
+               Xu, Daguang},
+  title     = {{SwinUNETR-V2}: Stronger Swin Transformers with Stagewise Convolutions for {3D} Medical
+               Image Segmentation},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention -- {MICCAI} 2023},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {416--426},
+  publisher = {Springer},
+  year      = {2023},
+  doi       = {10.1007/978-3-031-43901-8_40}
+}

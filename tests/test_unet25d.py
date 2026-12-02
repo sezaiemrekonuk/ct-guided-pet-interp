@@ -4,6 +4,8 @@ with a small randomly initialised encoder in place of the 77.8M-parameter downlo
 has CT-FM's five levels and z depths 16/8/4/2/1 on a 16-slice slab. The native-CT variant
 (p5_unet_ctfm*_native) gets its data/ct_native/v1 from the real ct_native stage, run on a
 synthetic archive whose CT is a linear ramp in HU, so pixel alignment can be checked exactly.
+CoralBay runs with the real architecture at feature_size 12 instead of 192, randomly initialised
+(the 3.4 GB checkpoint's key names and shapes were checked against this module, log 2026-11-29).
 
     pip install -e .[train] pytest && pytest tests
 """
@@ -79,7 +81,9 @@ def _smoke(tmp_path, config, k):
     cfg = yaml.safe_load((rt.REPO / f"configs/{config}.yaml").read_text(encoding="utf-8"))
     cfg["exp_id"], cfg["k"] = f"smoke_{config}", k
     cfg["model"]["features"] = [4, 4, 8, 8, 16, 4]
-    cfg["train"].update(patch=176, batch=2, epochs=2, steps_per_epoch=2, workers=0)
+    # CoralBay's sliding-window step must be a multiple of 16: 192 at overlap 0.5 (176 gives 88)
+    cfg["train"].update(patch=192 if "coralbay" in config else 176, batch=2, epochs=2, steps_per_epoch=2,
+                        workers=0)
     cfg["eval"]["batch"] = 4
     (tmp_path / f"{config}.yaml").write_text(yaml.safe_dump(cfg))
     return rt.start(str(tmp_path / f"{config}.yaml"))
@@ -90,11 +94,12 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(rt, "find_data_root", lambda: tmp_path)
     monkeypatch.setattr(B, "SCRATCH", tmp_path / "scratch")
     monkeypatch.setattr(U, "ctfm_encoder", lambda c: SegResEncoder(init_filters=2, blocks_down=(1, 1, 1, 1, 1)))
+    monkeypatch.setattr(U, "coralbay_encoder", lambda c, patch: U.CoralBay(dict(c, feature_size=12), patch))
     return tmp_path
 
 
 @pytest.mark.parametrize("config", ["p4_unet_k2", "p5_unet_ctfm_k2", "p5_unet_ctfmz_k2",
-                                    "p5_unet_ctfm_native_k2", "p5_unet_ctfmz_native_k2"])
+                                    "p5_unet_ctfm_native_k2", "p5_unet_ctfmz_native_k2", "p5_unet_coralbay_k2"])
 @pytest.mark.parametrize("k", [2, 3, 4])
 def test_unet25d_end_to_end(env, k, config):
     tmp_path = env
@@ -109,8 +114,9 @@ def test_unet25d_end_to_end(env, k, config):
     x = np.stack([B.block_input(v, i, k, cfg["model"]) for i in range(len(v["lr"]))])
     with torch.no_grad():
         out = U.build(cfg).eval()(torch.from_numpy(x)).numpy()
-    n_ct = 16 * 16 if "native" in config else 16 if "ctfm" in config else k + 2
-    assert x.shape[1] == 5 + n_ct + k == U.n_channels(cfg) and v["hr"].shape == (21 // k * k, 176, 180)
+    n_ct = 16 * 16 if "native" in config else 16 if "ctfm" in config or "coralbay" in config else k + 2
+    hw = (192, 192) if "coralbay" in config else (176, 180)  # padded to the patch
+    assert x.shape[1] == 5 + n_ct + k == U.n_channels(cfg) and v["hr"].shape == (21 // k * k, *hw)
     if "native" in config:  # 170 rows padded to 176 PET pixels -> 704 CT pixels, 3 * 4 each side
         assert v["ctn"].shape == (21 // k * k, 704, 720)
     np.testing.assert_array_equal(out.reshape(v["base"].shape), v["base"].astype(np.float32))
@@ -189,3 +195,25 @@ def test_ct_native_alignment(env):
     inner = hu[1].abs() < 900
     assert inner.float().mean() > 0.2
     torch.testing.assert_close(hu[0][inner], hu[1][inner], atol=1.5, rtol=0)
+
+
+def test_coralbay_sliding_window():
+    """A patch-sized input is one window, so training sees CoralBay's plain levels. A whole slice is
+    cut into patch-sized windows on multiples of 16: where only the first window reaches, the
+    stitched levels equal that window's own at every stride, and each level is ceil(size / stride)."""
+    c = yaml.safe_load((rt.REPO / "configs/p5_unet_coralbay_k2.yaml").read_text(encoding="utf-8"))["model"]["coralbay"]
+    torch.manual_seed(0)
+    enc = U.CoralBay(dict(c, feature_size=12), 64).eval()
+    x = torch.randn(1, 1, 16, 200, 232)
+    with torch.no_grad():
+        for a, b in zip(enc(x[..., :64, :64]), enc.levels(x[..., :64, :64])):
+            torch.testing.assert_close(a, b)
+        whole, first = enc(x), enc.levels(x[..., :64, :64])
+        last = enc.levels(F.pad(x, (0, 24, 0, 24))[..., 160:224, 192:256])  # padded to 224 x 256
+    for f, g, h, s in zip(whole, first, last, (1, 2, 4, 8, 16)):
+        assert f.shape[-2:] == (-(-200 // s), -(-232 // s))
+        torch.testing.assert_close(f[..., :32 // s, :32 // s], g[..., :32 // s, :32 // s])
+        torch.testing.assert_close(f[..., 192 // s:, 224 // s:],  # only the last window reaches here
+                                   h[..., 32 // s:f.shape[-2] - 160 // s, 32 // s:f.shape[-1] - 192 // s])
+    with pytest.raises(ValueError):
+        U.CoralBay(dict(c, feature_size=12), 176)
