@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import tempfile
 from pathlib import Path
 
@@ -139,7 +140,8 @@ def cache(run, cases: list[str]) -> list[Path]:
             raise RuntimeError(f"{case}: ct_native {arrs['ctn'].shape} is not ct_scale={s} x the PET grid "
                                f"{arrs['hr'].shape}; the config and the data version disagree")
         for name, a in arrs.items():
-            tmp = d / f"{name}.tmp.npy"
+            # named per process: two runs with the same data key may fill a shared scratch at once
+            tmp = d / f"{name}.{platform.node()}-{os.getpid()}.tmp.npy"
             np.save(tmp, _pad(a, cfg["train"]["patch"], -1 if name.startswith("ct") else 0,
                               s if name == "ctn" else 1).astype(CACHED.get(name, np.float16)))
             os.replace(tmp, d / f"{name}.npy")

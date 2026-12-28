@@ -13,6 +13,10 @@
 # per-machine path roots — every machine has its own
 paths.local.yaml
 
+# scripts/launch.py: personal settings; wheels, weights and Colab logs
+launch.local.yaml
+/.launch/
+
 # local data + scratch outputs + venv
 /data/
 outputs/

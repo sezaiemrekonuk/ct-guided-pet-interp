@@ -181,6 +181,12 @@ CLAUDE.md gains two rules (Colab as the execution surface; Drive as the I/O root
 rule 8 to cover every long stage rather than training alone, and picks up small amendments to
 rules 1, 2, 3, 6 and 10. README's directory map and setup instructions are updated to match.
 
+## Amended 2026-12-28
+
+MareNostrum 5 was added as a second place to train (`docs/launching.md`). D6 and D9 still describe
+Colab. What is new is that a run may also start without a notebook, through `petinterp.jobs`, and that
+`runs/<exp_id>/site.txt` keeps one exp_id from being trained in two places.
+
 ## Out of scope
 
 No data is touched and no pipeline code is written under this design. Implementing

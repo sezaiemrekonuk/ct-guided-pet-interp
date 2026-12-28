@@ -19,7 +19,7 @@ from torch.utils.data import DataLoader, Dataset, RandomSampler
 from petinterp.data.blocks import CACHED, block_input, cache
 from petinterp.losses.msssim_l1 import msssim_l1
 from petinterp.models.unet25d import DEVICE, build
-from petinterp.runtime import Run, write_json
+from petinterp.runtime import Run, claim, write_json
 
 
 class Blocks(Dataset):
@@ -79,6 +79,9 @@ def train(run: Run) -> list[dict]:
     if DEVICE.type != "cuda":
         run.log("WARNING: no GPU -- Runtime > Change runtime type > GPU, unless this is a smoke test")
     torch.backends.cudnn.benchmark = True
+    done = run.dir / "train_history.json"
+    if not (done.exists() and len(json.loads(done.read_text(encoding="utf-8"))) >= t["epochs"]):
+        claim(run.dir)  # a finished run trains nothing, so any site may re-evaluate it
     split = json.loads((run.path(cfg["processed"]) / cfg["split_file"]).read_text(encoding="utf-8"))
     tr = Blocks(cache(run, split["train"]), cfg, train=True)
     va = Blocks(cache(run, split["val"]), cfg, train=False, stride=t["val_stride"])
