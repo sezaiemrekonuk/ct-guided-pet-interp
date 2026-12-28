@@ -6,8 +6,8 @@ slices plus the co-acquired full-resolution CT used as an anatomical prior, so t
 PET volume can be restored to thin-slice resolution without additional scan time or dose. The
 primary target is PSMA PET/CT (prostate cancer). We develop on public data
 (TCIA PSMA-PET-CT-Lesions, DEEP-PSMA/Zenodo, autoPET FDG) and later fine-tune and validate on
-institutional data. Training runs on Google Colab with Drive as persistent storage, so every run
-must be resumable. The project output is a paper, and paper assets accumulate as a by-product of
+institutional data. Training runs on Google Colab or MareNostrum 5 with Drive as persistent
+storage, so every run must be resumable. The project output is a paper, and paper assets accumulate as a by-product of
 the experiments rather than being assembled at the end.
 
 ## Functional code, notebooks, and phase documentation
@@ -39,6 +39,8 @@ notebooks/             the execution surface — cells orchestrate, they never i
 src/petinterp/         the installable package — all functional code
   runtime.py           start(): Drive mount, path resolution, run archive, resume; queue()
   experiments.py       the EXPERIMENTS.md generator
+  jobs.py              the train-then-evaluate queue without a notebook
+  launch.py            starting and collecting runs on MareNostrum 5 and Colab
   data/                dataset loading, SUV conversion, resampling, degradation
   models/              network architectures
   losses/              loss functions
@@ -46,7 +48,7 @@ src/petinterp/         the installable package — all functional code
 baselines/             RIFE / SAINT / I3Net (+ FILM) as separate modules,
                        each behind the shared evaluate.py interface
 configs/               experiment YAMLs, phase-prefixed: p4_unet_k2.yaml
-scripts/               make_tables.py, make_figures.py, make_experiments_index.py, evaluate.py
+scripts/               launch.py, make_tables.py, make_figures.py, make_experiments_index.py, evaluate.py
 splits/                frozen patient-level split JSONs (immutable)
 results/               one subdir per exp_id, each with metrics.json
 paper/
@@ -60,6 +62,7 @@ docs/phases/
   phase-3-baselines/  phase-4-unet/  phase-5-crossattention/  phase-6-evaluation/
 docs/superpowers/specs/ design documents for cross-cutting decisions
 paths.local.example.yaml  template; copy to paths.local.yaml (gitignored) per machine
+launch.local.example.yaml  template of the launcher's settings, same idea
 ```
 
 Nothing heavy lives in the repository. Data, checkpoints and run archives live on Google Drive
@@ -67,8 +70,9 @@ Nothing heavy lives in the repository. Data, checkpoints and run archives live o
 
 ## Where things run, and where things live
 
-Colab is the reference environment: every real run starts from a notebook under
-`notebooks/pipeline/`, on a Colab GPU. TPU is not supported. The M2 Air is for development,
+A real run trains on a Colab GPU, from a notebook under `notebooks/pipeline/`, or on MareNostrum 5.
+`scripts/launch.py` starts either one from a terminal; [`docs/launching.md`](docs/launching.md) is the
+manual. TPU is not supported. The M2 Air is for development,
 tests and smoke runs; the RTX 4070 / 5080 machines are optional and run the same configs with a
 different `paths.local.yaml`.
 

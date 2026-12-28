@@ -3,8 +3,8 @@
 Governs every session in this repository. When a request conflicts with a rule here, say so
 before acting.
 
-Project: CT-guided PET through-plane slice interpolation (PSMA PET/CT). Two people, Colab-based
-training, paper as the deliverable. See `README.md` for the layout.
+Project: CT-guided PET through-plane slice interpolation (PSMA PET/CT). Two people, training on
+Colab and MareNostrum 5, paper as the deliverable. See `README.md` for the layout.
 
 ## Problem spec
 
@@ -87,23 +87,29 @@ Always apply measurement consistency, in the loss or after inference:
     only, importing from `src/petinterp` rather than duplicating code. Notebooks are named for
     the job they do, never for the phase or the experiment they happen to serve.
 
-11. **Colab is the execution surface, and a notebook holds no logic.** Every run starts from a
-    notebook: `notebooks/pipeline/` for the config-driven tools (inspect, preprocess, degrade,
+11. **Two execution surfaces, and a notebook holds no logic.** A run trains on Colab, from a
+    notebook, or on MareNostrum 5, from `scripts/launch.py` (`petinterp.jobs` runs the same
+    train-then-evaluate queue as cell 3 of `03_train`). Data jobs run on Colab only. One exp_id is
+    trained in one place: `runs/<exp_id>/site.txt` names it, and `train()` refuses elsewhere.
+    Notebooks: `notebooks/pipeline/` for the config-driven tools (inspect, preprocess, degrade,
     train, evaluate), `notebooks/analysis/` for paper assets — one notebook per section or
     figure, created when the result it describes exists, never pre-created empty. A cell may
     contain setup, config selection, a call into `src/petinterp` and display; a `def` or `class`
     in a cell is forbidden and moves to `src/` before the commit. The run queue is a form field,
     filled per session and never committed (`runtime.queue()`): a committed list is overwritten by
     the next experiment and collides between people. Notebooks are committed with
-    outputs stripped; the executed copy goes to `runs/<exp_id>/notebook.html` on Drive. The
-    reference environment is a Colab GPU — TPU is not supported and no `torch_xla` path is
-    opened. The Mac is for development and smoke runs only; the 4070/5080 are optional and run
+    outputs stripped; the executed copy goes to `runs/<exp_id>/notebook.html` on Drive (a
+    MareNostrum run has `log.txt` instead). Runs that are compared with each other should share a
+    GPU type; `provenance.json` records site and GPU. Training needs a CUDA GPU: TPU is not
+    supported and no `torch_xla` path is opened. The Mac is for development and smoke runs only; the 4070/5080 are optional and run
     the same configs through a different `paths.local.yaml`.
 
 12. **Drive is the root of heavy I/O, and configs never name a machine path.** Data, checkpoints
     and run archives live in the shared `PETInterp/` Drive folder; the repository carries no
     data. Configs address everything relative to a root, and the root comes from the gitignored
-    `paths.local.yaml`, so one config runs unchanged on Colab, on a GPU laptop and on the Mac.
+    `paths.local.yaml`, so one config runs unchanged on Colab, on MareNostrum, on a GPU laptop and
+    on the Mac. MareNostrum cannot reach Drive: `scripts/launch.py` copies the frozen data there and
+    the runs back, and Drive stays the permanent copy.
     Each run gets `runs/<exp_id>/` on Drive holding `config.yaml`, `provenance.json`, an
     append-only `log.txt`, `checkpoints/`, `metrics.json` and `notebook.html`. `metrics.json` is
     additionally committed under `results/<exp_id>/` so the table generator runs from a git
@@ -117,8 +123,9 @@ the order they apply in.
 1. Write `configs/p<N>_<name>.yaml` (rule 1). Its first comment line says what the run is and why,
    in one sentence — EXPERIMENTS.md shows that sentence. Never edit a config that has started
    training: train.py refuses to resume once the config's hash changes; make a new config.
-2. Do **not** touch cell 2 of `03_train.ipynb` or `04_evaluate.ipynb`. Give the person the queue
-   to paste into the `QUEUE` field instead, e.g. `p5_unet_x_k4, p5_unet_x_k3, p5_unet_x_k2`.
+2. Do **not** touch cell 2 of `03_train.ipynb` or `04_evaluate.ipynb`. Launch the run as described
+   below, or give the person the queue to paste into the `QUEUE` field, e.g.
+   `p5_unet_x_k4, p5_unet_x_k3, p5_unet_x_k2`.
 3. Write the `paper/experiment_log.md` entry (rule 5), including the queue order and why.
 4. Run `python scripts/make_experiments_index.py` and commit `EXPERIMENTS.md` with the config.
    The pre-commit hook fails the commit if it is stale (`pre-commit install`, once per machine).
@@ -126,6 +133,26 @@ the order they apply in.
    EXPERIMENTS.md in the same commit.
 
 To answer "what has run / what is pending / who ran it", read `EXPERIMENTS.md`, not git log.
+
+## Launching a run
+
+`docs/launching.md` is the manual. In short, from a clean checkout whose commit is on GitHub:
+
+```
+python scripts/launch.py mn5 submit p5_unet_x_k4      # then: mn5 status | log | pull
+python scripts/launch.py colab submit p5_unet_x_k4    # then: colab status
+```
+
+For an agent:
+
+- Launch only the exp_ids the person asked for, on the site they named. GPU hours are a shared,
+  limited budget. Say what you launched, with the job id or session name.
+- A person runs `colab open` themselves, because Google asks for their Drive consent.
+- `--takeover` moves an unfinished run between sites. Use it only when the person confirms that the
+  other site has stopped.
+- MareNostrum accounts are personal. Work through the ssh alias that is already set up; never ask
+  for, read or print a password or a private key, and keep usernames out of commits.
+- No institutional patient data goes to either site without the person confirming that it may.
 
 ## Domain guardrails
 
