@@ -49,6 +49,34 @@ def _git(*args: str) -> str:
         return "unknown"
 
 
+def site() -> str:
+    """Where this process runs: $PETINTERP_SITE (the MareNostrum job sets mn5), else colab or local."""
+    if os.environ.get("PETINTERP_SITE"):
+        return os.environ["PETINTERP_SITE"]
+    try:
+        import google.colab  # noqa: F401
+        return "colab"
+    except ImportError:
+        return "local"
+
+
+def claim(run_dir: Path) -> None:
+    """Refuse to train a run that another site is training; otherwise mark it as this site's.
+
+    Colab trains on Drive and MareNostrum on its own disk, copied to Drive. Two sites on one
+    exp_id would overwrite each other's last.pt, so runs/<exp_id>/site.txt names the owner.
+    $PETINTERP_TAKEOVER=1 moves an unfinished run here on purpose.
+    """
+    f, here = run_dir / "site.txt", site()
+    owner = f.read_text(encoding="utf-8").strip() if f.exists() else here
+    if owner != here and os.environ.get("PETINTERP_TAKEOVER") != "1":
+        raise RuntimeError(f"{run_dir.name} is being trained on {owner}, this is {here}; stop it there first, "
+                           "then set PETINTERP_TAKEOVER=1 to continue it here")
+    tmp = f.with_name(f.name + ".tmp")
+    tmp.write_text(here + "\n", encoding="utf-8")
+    os.replace(tmp, f)
+
+
 def write_json(path: Path, obj) -> None:
     """Atomic JSON write (rule 8)."""
     tmp = path.with_name(path.name + ".tmp")
@@ -96,7 +124,7 @@ def start(config: str) -> Run:
         "exp_id": cfg["exp_id"], "config": config, "config_hash": cfg_hash,
         "git_sha": _git("rev-parse", "HEAD"), "dirty": dirty,
         "started": dt.datetime.now().isoformat(timespec="seconds"),
-        "host": platform.node(), "gpu": _gpu(),
+        "site": site(), "host": platform.node(), "gpu": _gpu(),
     }
     write_json(run_dir / "provenance.json", prov)
     run = Run(cfg, cfg_hash, root, run_dir)

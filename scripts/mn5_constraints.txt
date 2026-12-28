@@ -1,0 +1,4 @@
+# Versions of the MareNostrum environment. torch 2.16 breaks `import monai` (torch.jit.interface is
+# gone) and its wheels want CUDA 13; 2.9.1 is a CUDA 12 build and passes the test suite.
+torch==2.9.1
+monai==1.6.2
