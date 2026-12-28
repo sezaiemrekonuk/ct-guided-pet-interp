@@ -8,6 +8,7 @@ set -eo pipefail
 base=$1 scratch=$2 commit=$3 exp_id=$4 modules=$5
 # shellcheck disable=SC2086
 [ -z "$modules" ] || module load $modules
+unset PYTHONPATH PYTHONHOME                # set by the python modules; ours comes below
 export PETINTERP_SITE=mn5
 export PETINTERP_ROOT=$base/PETInterp
 export PETINTERP_SCRATCH=$scratch          # the patient cache survives the job, unlike $TMPDIR

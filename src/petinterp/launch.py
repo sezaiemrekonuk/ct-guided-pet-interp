@@ -136,7 +136,9 @@ class MN5:
                  f"ls -d {shlex.quote(self.base)}/* 2>/dev/null", check=False, always=True)
 
     def _module(self) -> str:
-        return f"module load {self.c['modules']} && " if self.c["modules"] else ""
+        # the python modules export PYTHONPATH and PYTHONHOME, which would mix the cluster's packages into
+        # our venv and make pip skip what it finds there
+        return f"module load {self.c['modules']} && unset PYTHONPATH PYTHONHOME && " if self.c["modules"] else ""
 
     def setup(self, a) -> None:
         """Directories, code repository, Python environment and model weights. Safe to repeat."""

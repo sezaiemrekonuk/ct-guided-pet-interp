@@ -10,7 +10,7 @@ mn5:
   time: "12:00:00"           # above train.max_session_hours, so training stops by itself
   base: /gpfs/projects/CHANGE_ME/petinterp
   scratch: /gpfs/scratch/CHANGE_ME/petinterp
-  modules: ""                # modules that provide python, from `module avail python`
+  modules: ""                # modules that provide python 3.10+, in load order, e.g. mkl python/3.12.1-gcc
   python: python3            # the interpreter once they are loaded
   drive_remote: "gdrive:"    # rclone remote whose root is the PETInterp folder on Drive
   cluster_remote: "mn5:"     # rclone sftp remote of transfer1.bsc.es

@@ -100,3 +100,10 @@ def test_unfinished_training_is_not_evaluated(tmp_path, monkeypatch):
     monkeypatch.setattr(train, "train", lambda run: [{}] * run.cfg["train"]["epochs"])
     jobs.main(["p4_unet_k4", "p3_cubic_k2"])
     assert seen == ["p4_unet_k4", "p3_cubic_k2"]
+
+
+def test_python_module_does_not_leak_into_the_venv(calls, monkeypatch):
+    log, reply = calls
+    monkeypatch.setattr(L, "settings", lambda: {"mn5": {**SETTINGS["mn5"], "modules": "mkl python/3.12"}})
+    assert L.main(["mn5", "check"]) == 0
+    assert "module load mkl python/3.12 && unset PYTHONPATH PYTHONHOME && python3" in "\n".join(log)
