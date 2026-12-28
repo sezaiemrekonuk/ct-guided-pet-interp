@@ -1,0 +1,19 @@
+# Settings of scripts/launch.py. Copy to launch.local.yaml (gitignored) and edit. No passwords and
+# no keys here: ssh and rclone keep their own.
+
+mn5:
+  login: mn5                 # ssh alias of alogin1.bsc.es in ~/.ssh/config
+  transfer: mn5-transfer     # ssh alias of transfer1.bsc.es
+  account: CHANGE_ME         # Slurm account: `bsc_project list` on the cluster
+  qos: CHANGE_ME             # a queue `bsc_queues` lists for you, e.g. acc_ehpc
+  debug_qos: acc_debug       # used with --debug, 2 h limit
+  time: "12:00:00"           # above train.max_session_hours, so training stops by itself
+  base: /gpfs/projects/CHANGE_ME/petinterp
+  scratch: /gpfs/scratch/CHANGE_ME/petinterp
+  modules: ""                # modules that provide python, from `module avail python`
+  python: python3            # the interpreter once they are loaded
+  drive_remote: "gdrive:"    # rclone remote whose root is the PETInterp folder on Drive
+  cluster_remote: "mn5:"     # rclone sftp remote of transfer1.bsc.es
+
+colab:
+  gpu: A100

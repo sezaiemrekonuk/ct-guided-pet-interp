@@ -1010,3 +1010,19 @@ p4_unet_k*, patient-paired Wilcoxon with Bonferroni as everywhere else. They'll 
 three on the no-CT side, the same caveat as CT-FM. If CoralBay also only ties the no-CT U-Net, that's
 two independent foundation models saying the same thing, and that's a much stronger Discussion
 paragraph than one.
+
+## 2026-12-28 — A second place to train: MareNostrum 5
+
+We now have access to MareNostrum 5 as well as Colab, so I had the repository prepared for both. The
+cluster has H100s but no way out to the internet, which means it can't mount Drive, clone from GitHub
+or download weights. Rather than give up Drive as the permanent copy, my laptop copies the frozen data
+and the checkpoints over and brings the runs back. The training code is the same on both sides. The
+only change to it is that train() now refuses a run that another site has claimed, because two sites
+writing the same last.pt would quietly destroy a run.
+
+The environment there is pinned to torch 2.9.1 and MONAI 1.6.2. The newest torch, 2.16, crashes on
+`import monai`, and nothing would have shown that before the first job. The test suite passes with the
+pinned pair. The whole path (setup, submit, kill, resume, evaluate, copy back) also ran against a
+stand-in cluster on synthetic patients. It has not run on MareNostrum itself, so the first thing to do
+there is one debug job. One thing to keep in mind for the paper: earlier runs trained on a T4 or an
+A100, so an H100 run compared with them also differs in GPU.
