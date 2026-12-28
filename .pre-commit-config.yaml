@@ -7,3 +7,14 @@ repos:
     rev: 0.9.1
     hooks:
       - id: nbstripout
+
+  # EXPERIMENTS.md is generated (CLAUDE.md rule 2): a commit that adds a config or results without
+  # regenerating it fails here. Fix: python scripts/make_experiments_index.py && git add EXPERIMENTS.md
+  - repo: local
+    hooks:
+      - id: experiments-index
+        name: EXPERIMENTS.md is up to date
+        entry: python3 scripts/make_experiments_index.py --check
+        language: system
+        pass_filenames: false
+        files: ^(configs/|results/|EXPERIMENTS\.md$|\.mailmap$)

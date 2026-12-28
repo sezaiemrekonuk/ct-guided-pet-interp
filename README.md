@@ -32,11 +32,13 @@ The repository has three parallel views of the same work, and they must not be m
 ```
 CLAUDE.md              working rules for all sessions (read this first)
 README.md              this file
+EXPERIMENTS.md         every experiment, its status and headline numbers (generated)
 notebooks/             the execution surface — cells orchestrate, they never implement
   pipeline/            config-driven tools: inspect, preprocess, degrade, train, evaluate
   analysis/            one notebook per paper section or asset, created on demand
 src/petinterp/         the installable package — all functional code
-  runtime.py           start(): Drive mount, path resolution, run archive, resume
+  runtime.py           start(): Drive mount, path resolution, run archive, resume; queue()
+  experiments.py       the EXPERIMENTS.md generator
   data/                dataset loading, SUV conversion, resampling, degradation
   models/              network architectures
   losses/              loss functions
@@ -44,7 +46,7 @@ src/petinterp/         the installable package — all functional code
 baselines/             RIFE / SAINT / I3Net (+ FILM) as separate modules,
                        each behind the shared evaluate.py interface
 configs/               experiment YAMLs, phase-prefixed: p4_unet_k2.yaml
-scripts/               make_tables.py, make_figures.py, evaluate.py
+scripts/               make_tables.py, make_figures.py, make_experiments_index.py, evaluate.py
 splits/                frozen patient-level split JSONs (immutable)
 results/               one subdir per exp_id, each with metrics.json
 paper/

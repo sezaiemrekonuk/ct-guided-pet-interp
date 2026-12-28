@@ -17,6 +17,12 @@ Experiment identity lives in the config, not in the filename — twenty experime
 YAMLs and no new notebooks. Adding a notebook here means adding a new *kind of job*, not a new
 run.
 
+`03_train` and `04_evaluate` take the runs of a session from the `QUEUE` form field in cell 2
+(exp_ids or config paths, comma-separated; a headless run sets `$PETINTERP_CONFIGS`). Fill it in
+Colab and leave it empty in git: a committed queue gets overwritten by the next experiment and
+collides between people. What has run is in [`EXPERIMENTS.md`](../../EXPERIMENTS.md), why it ran is
+in `paper/experiment_log.md`.
+
 Every notebook opens with the same three cells:
 
 ```python
