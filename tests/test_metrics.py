@@ -103,11 +103,33 @@ def test_stats_adds_lesion_family_without_touching_global_rows(tmp_path, monkeyp
     monkeypatch.setattr(mt, "REPO", tmp_path / "with")
     new = mt.stats(["a1", "a2"], ["b1"])
 
-    assert len(old) == 2 * 3 and len(new) == 2 * 6
+    assert len(old) == 2 * 3 and len(new) == 2 * 9
     glob_new = [r for r in new if "patient median" not in r["metric"]]
     assert glob_new == old                       # the global rows and their p-values are unchanged
     les = [r for r in new if r["variant"] == "consistency" and "patient median" in r["metric"]]
     assert [r["metric"] for r in les] == ["SUVmax bias (%), all lesions, patient median",
                                           "SUVmax bias (%), <1 mL, patient median",
-                                          "SUVmax bias (%), bladder <2 cm, patient median"]
+                                          "SUVmax bias (%), bladder <2 cm, patient median",
+                                          "SUVmax abs. error (%), all lesions, patient median",
+                                          "SUVmax abs. error (%), <1 mL, patient median",
+                                          "SUVmax abs. error (%), bladder <2 cm, patient median"]
     assert all(r["a better"] == "10/10" for r in les)   # a's bias -0.1 is closer to zero than b's -0.2
+
+
+def test_abs_error_sees_what_signed_bias_cancels(tmp_path, monkeypatch):
+    # arm a: +30 % and -30 % lesions cancel to a signed median of 0; arm b is -5 % throughout
+    mt = _make_tables(tmp_path, monkeypatch)
+    for e, biases in (("a", (0.3, -0.3)), ("b", (-0.05, -0.05))):
+        rec = {"psnr": 40.0, "ssim": 0.99, "nrmse": 0.2}
+        pp = {f"p{i}": {v: {**rec, "psnr": 40.0 + i + (e == "a"), "ssim": 0.9 + 0.01 * (e == "a"),
+                            "nrmse": 0.2 + 0.01 * (e == "a"),
+                            "lesions": M.patient_lesions([_lesion(x, vol=0.5, bladder=10.0) for x in biases])}
+                        for v in ("raw", "consistency")} for i in range(8)}
+        d = tmp_path / "results" / e
+        d.mkdir(parents=True)
+        (d / "metrics.json").write_text(json.dumps({"per_patient": pp}), encoding="utf-8")
+    r = {row["metric"]: row for row in mt.stats(["a"], ["b"]) if row["variant"] == "consistency"}
+    signed = r["SUVmax bias (%), all lesions, patient median"]
+    absolute = r["SUVmax abs. error (%), all lesions, patient median"]
+    assert signed["a better"] == "8/8" and absolute["a better"] == "0/8"
+    assert float(absolute["mean a"]) == 30.0 and float(absolute["mean b"]) == 5.0

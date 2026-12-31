@@ -1026,3 +1026,37 @@ pinned pair. The whole path (setup, submit, kill, resume, evaluate, copy back) a
 stand-in cluster on synthetic patients. It has not run on MareNostrum itself, so the first thing to do
 there is one debug job. One thing to keep in mind for the paper: earlier runs trained on a T4 or an
 A100, so an H100 run compared with them also differs in GPU.
+
+## 2026-12-31 — Signed SUVmax bias hides errors, so the lesion tests now use absolute error too
+
+I went back over how we evaluate, and the lesion tests had a hole. We tested each patient's median
+signed SUVmax bias. In a signed number, a lesion that comes out too bright cancels one that comes out
+too dim, so an arm can look better without being any closer to the truth. It isn't hypothetical: in
+`train_0082` the no-CT U-Net at k = 4 puts one lesion at SUV 84 where the truth is 65, and that +29%
+offsets losses elsewhere in the same patient. `make_tables.py` now also tests the absolute error, |bias|
+per lesion before the patient median, for all, small and bladder-adjacent lesions. It is a separate
+Bonferroni family of three, so no existing p-value moves. The per-patient absolute errors were already
+in every `metrics.json`; nothing was retrained or predicted again. All 21 stats tables gained six rows
+and every old row is identical.
+
+It changes how I read the CT ablation. All numbers are after consistency, no-CT against CT, three seeds
+each. At k = 3 the signed bias found nothing (p = 0.25), but the absolute error is 9.6% against 10.5%
+over all lesions (17 of 21 patients, p = 0.0007) and 12.7% against 14.1% under 1 mL (17 of 20,
+p = 0.0003). At k = 2 it goes the other way: the signed test gave p = 0.03 on small lesions, and the
+absolute error shows no difference (p = 0.99). At k = 4 the arms stay level on the global metrics, as I
+wrote on 19 October, but CT is worse on small lesions (21.3% against 23.1%, 14 of 20, p = 0.011). The
+signed lesion tests for the p4 runs, which I couldn't do in October, were added on 12 November without
+an entry here. At k = 4 they favour no-CT as well (p = 0.006 over all lesions). So "level at k = 4"
+holds for the image as a whole and not for small lesions, and the paper should say both.
+
+For CT-FM nothing opens up: no variant differs significantly from no-CT on absolute error at any k. One
+sentence from 9 November needs softening. I wrote that the native z-resolved run "traded global accuracy
+for peaks" against its 4 mm twin. Its peaks are less dim on average, but its absolute error is not
+significantly lower (p = 0.21), so the most I can say is that the bias shifted upwards. The small-lesion
+gain of the native z-mean run over its twin does hold on absolute error (p = 0.017).
+
+One decision for what comes next. Every scored run so far was scored on the same 21 test patients, and
+the go/no-go for native CT at k = 3 and k = 2 was decided on them too. From now on that kind of choice is
+made on validation patients, starting with whether CoralBay goes on from k = 4 to k = 3 and k = 2. We
+only have nine of them, so it will be a coarse signal, and scoring a run on validation still has to be
+set up. The paper has to say that the earlier choices were made on the test set.
