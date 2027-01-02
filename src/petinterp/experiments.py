@@ -8,6 +8,7 @@ whose config hash changed.
 Status:
   done            results/<exp_id>/metrics.json exists and was made from this exact config
   done, stale     metrics.json exists but the config changed since (config_hash differs)
+  val only        metrics_val.json exists, metrics.json does not: the test split is not scored yet
   done            results/<exp_id>/ holds another summary (data jobs such as the SUV check)
   no results      nothing committed yet: queued, running, or not started
   data job        writes data to Drive, not results (preprocess, degrade, native CT)
@@ -107,6 +108,8 @@ def status(repo: Path, cfg: dict, h: str) -> tuple[str, str, str]:
         bias = v.get("lesions", {}).get("all", {}).get("suvmax_bias", {}).get("mean")
         st = "done" if d.get("config_hash") in (None, h) else "done, stale"
         return st, _fmt(psnr, 2), _fmt(bias, 1, 100)
+    if (res / "metrics_val.json").is_file():
+        return "val only", "–", "–"
     if res.is_dir() and any(res.glob("*.json")):
         return "done", "–", "–"
     if "model" not in cfg:

@@ -93,13 +93,38 @@ def test_unfinished_training_is_not_evaluated(tmp_path, monkeypatch):
     import petinterp.evaluation.run as E
     seen = []
     monkeypatch.setenv("PETINTERP_ROOT", str(tmp_path))
-    monkeypatch.setattr(E, "evaluate", lambda run: seen.append(run.cfg["exp_id"]))
+    monkeypatch.setattr(E, "evaluate", lambda run, subset, ct: seen.append((run.cfg["exp_id"], subset, ct)))
     monkeypatch.setattr(train, "train", lambda run: [{}] * 3)
     jobs.main(["p4_unet_k4"])
     assert seen == []
     monkeypatch.setattr(train, "train", lambda run: [{}] * run.cfg["train"]["epochs"])
     jobs.main(["p4_unet_k4", "p3_cubic_k2"])
-    assert seen == ["p4_unet_k4", "p3_cubic_k2"]
+    assert seen == [(e, s, "real") for e in ("p4_unet_k4", "p3_cubic_k2") for s in ("val", "test")]
+
+
+def test_evaluate_only_never_trains_and_skips_unfinished_runs(tmp_path, monkeypatch):
+    import petinterp.evaluation.run as E
+    seen = []
+    monkeypatch.setenv("PETINTERP_ROOT", str(tmp_path))
+    monkeypatch.setattr(E, "evaluate", lambda run, subset, ct: seen.append((subset, ct)))
+    argv = ["--evaluate", "--subset", "val", "--ct", "air", "--ct", "shift", "p4_unet_k4"]
+    jobs.main(argv)                               # no train_history.json: not trained
+    h = tmp_path / "runs/p4_unet_k4/train_history.json"
+    h.write_text("[{}, {}]")
+    jobs.main(argv)                               # 2 of 50 epochs
+    assert seen == []
+    h.write_text("[" + ", ".join(["{}"] * 50) + "]")
+    jobs.main(argv)
+    assert seen == [("val", "air"), ("val", "shift")]
+
+
+def test_pull_brings_every_score_file_into_results(calls):
+    log, reply = calls
+    reply.update({"lsf -R --files-only gdrive": (0, "site.txt\n"), "cat": (0, "mn5\n"), "lsf": (
+        0, "metrics.json\nmetrics_val.json\nmetrics_before_rescore.json\nper_patient_val/a.json\n")})
+    assert L.main(["mn5", "pull", "p4_unet_k4"]) == 0
+    got = [c.split("/")[-1].split()[0] if "results" not in c else c for c in log if "results" in c]
+    assert len(got) == 2 and "metrics.json" in got[0] and "metrics_val.json" in got[1]
 
 
 def test_python_module_does_not_leak_into_the_venv(calls, monkeypatch):

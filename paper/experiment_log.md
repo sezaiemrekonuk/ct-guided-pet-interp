@@ -1060,3 +1060,29 @@ the go/no-go for native CT at k = 3 and k = 2 was decided on them too. From now 
 made on validation patients, starting with whether CoralBay goes on from k = 4 to k = 3 and k = 2. We
 only have nine of them, so it will be a coarse signal, and scoring a run on validation still has to be
 set up. The paper has to say that the earlier choices were made on the test set.
+
+## 2027-01-02 — Validation scoring, two new metrics, and a check on whether the CT is used
+
+Two days ago I wrote that model choices move to validation patients and that the scoring for it did not
+exist. It does now. `evaluate()` takes the split, and every run is scored on both: `metrics_val.json`
+for choosing, `metrics.json` for the paper. The nine validation patients also picked each run's best
+checkpoint, so their scores are slightly optimistic, for every learned model alike.
+
+I added two metrics because the old ones leave gaps. Our SSIM scales with each patient's SUVmax, which
+is mostly bladder or kidney, so nearly everything scores 0.99. On synthetic data the same error gave
+0.77 at SUVmax 5 and 0.995 at SUVmax 100. The new one uses a fixed range of SUV 10 for everybody. The
+second is the volume outside the known lesions where the prediction is above SUV 3 and more than 25%
+over the truth. Until now nothing would have noticed a model that makes up uptake. It also counts blur
+around hot organs, so it compares models and does not count false lesions. I fixed both definitions
+before seeing a single value on real patients. The main tables gain these two and the absolute SUVmax
+error. There is also a table split by slice thickness in mm, because k = 4 on 1.5 mm slices and k = 4 on
+5 mm slices are different problems.
+
+The third piece is the CT-swap check. We keep finding that CT does not help, and we don't know whether
+the network ignores it or uses it to no benefit. So a trained model can now be scored with its CT
+replaced by air, by its mirror image, or by CT from half the scan length away. If the scores don't move, a better CT
+encoder is unlikely to be the answer.
+
+None of this has run on real patients yet. The saved results hold scores and not predictions, so every
+run has to be predicted again from its checkpoint. A re-score stops if it does not reproduce the old
+PSNR, SSIM and NRMSE, and it keeps a copy of the old file.

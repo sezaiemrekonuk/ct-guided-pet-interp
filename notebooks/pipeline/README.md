@@ -11,7 +11,7 @@ times with different configs:
 | `01_preprocess.ipynb` | DICOM → NIfTI, SUV conversion, QC gate, CT onto the PET grid, body mask, splits |
 | `02_degrade.ipynb` | frozen LR volumes by slice averaging |
 | `03_train.ipynb` | trains whatever model the config names, resumes from the last epoch |
-| `04_evaluate.ipynb` | evaluates a model or a baseline, writes `metrics.json` |
+| `04_evaluate.ipynb` | evaluates a model or a baseline on val or test, writes `metrics_val.json` or `metrics.json`; also the CT-swap check |
 
 Experiment identity lives in the config, not in the filename — twenty experiments produce twenty
 YAMLs and no new notebooks. Adding a notebook here means adding a new *kind of job*, not a new
