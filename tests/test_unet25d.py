@@ -25,7 +25,7 @@ import petinterp.runtime as rt
 from petinterp.data import volumes as V
 from petinterp.data.degrade import avg_k, crop, thick_image
 from petinterp.data.preprocess import _onto, ct_native
-from petinterp.evaluation.run import evaluate
+from petinterp.evaluation.run import evaluate, swap_ct
 import petinterp.models.unet25d as U
 from monai.networks.nets.segresnet_ds import SegResEncoder
 from petinterp.train import Blocks, train
@@ -217,3 +217,60 @@ def test_coralbay_sliding_window():
                                    h[..., 32 // s:f.shape[-2] - 160 // s, 32 // s:f.shape[-1] - 192 // s])
     with pytest.raises(ValueError):
         U.CoralBay(dict(c, feature_size=12), 176)
+
+
+def test_swap_ct():
+    ct = np.arange(5 * 2 * 3, dtype=np.int16).reshape(5, 2, 3)
+    assert swap_ct(ct, "real") is ct and swap_ct(None, "air") is None
+    assert (swap_ct(ct, "air") == -1000).all()
+    np.testing.assert_array_equal(swap_ct(ct, "mirror")[..., 0], ct[..., 2])
+    np.testing.assert_array_equal(swap_ct(ct, "shift")[2], ct[0])
+    with pytest.raises(ValueError):
+        swap_ct(ct, "none")
+
+
+@pytest.mark.parametrize("config", ["p4_unet_k2", "p5_unet_ctfm_k2", "p5_unet_ctfm_native_k2"])
+def test_validation_scoring_and_ct_swap(env, config):
+    """val goes to its own files; a model that uses CT scores differently on a wrong one, a model whose
+    CT path is zero does not; re-scoring keeps old numbers or refuses."""
+    _cohort(env, np.random.default_rng(0), 2)
+    if "native" in config:
+        _native(env)
+    run = _smoke(env, config, 2)
+    train(run)
+    ck = run.dir / "checkpoints/best.pt"
+    s = torch.load(ck, weights_only=False)
+    for name, p in s["model"].items():     # two short epochs barely move the zero-started CT path and output
+        if "proj" in name or "final_conv" in name:
+            p.normal_(0, 0.05, generator=torch.Generator(p.device).manual_seed(len(name)))
+    torch.save(s, ck)
+    U._loaded.clear()
+
+    real = evaluate(run, "val")
+    assert real["subset"] == "val" and list(real["per_patient"]) == ["c"] and not (run.dir / "metrics.json").exists()
+    assert real["per_patient"]["c"]["slice_mm"] == 3.0
+    for ct in ("air", "mirror", "shift"):
+        swapped = evaluate(run, "val", ct)
+        assert (run.dir / f"metrics_val_ct-{ct}.json").exists()
+        if ct == "air":                    # the phantom is the same in every slice and nearly symmetric
+            assert abs(swapped["raw"]["global"]["nrmse"]["mean"] - real["raw"]["global"]["nrmse"]["mean"]) > 1e-6
+
+    test = evaluate(run)
+    assert list(test["per_patient"]) == ["d"]
+    old = json.loads((run.dir / "metrics.json").read_text())
+    for v in ("raw", "consistency"):       # a file from before the new metrics
+        del old[v]["global"]["ssim_fixed"], old["per_patient"]["d"][v]["ssim_fixed"]
+    (run.dir / "metrics.json").write_text(json.dumps(old))
+    assert evaluate(run)["raw"] == test["raw"]
+    assert json.loads((run.dir / "metrics_before_rescore.json").read_text()) == old
+    old["per_patient"]["d"]["raw"]["psnr"] += 0.5
+    (run.dir / "metrics.json").write_text(json.dumps(old))
+    with pytest.raises(RuntimeError, match="not reproduced"):
+        evaluate(run)
+    assert json.loads((run.dir / "metrics.json").read_text()) == old
+
+
+def test_ct_swap_needs_a_model_with_ct(env):
+    _cohort(env, np.random.default_rng(0), 2)
+    with pytest.raises(ValueError, match="no CT"):
+        evaluate(_smoke(env, "p4_unet_noct_k2", 2), "val", "air")

@@ -14,6 +14,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 import yaml
@@ -214,7 +215,7 @@ class MN5:
                      f'[ -n "$f" ] && echo "== $f" && tail -n {a.lines} "$f" || echo "{e}: no Slurm log yet"', always=True)
 
     def pull(self, a) -> None:
-        """runs/ on the cluster -> Drive, plus results/<exp_id>/metrics.json into the checkout."""
+        """runs/ on the cluster -> Drive, plus results/<exp_id>/metrics*.json into the checkout."""
         ids = list(exp_ids(a.exp_ids)) if a.exp_ids else sorted(
             {n.split("/")[0] for n in self.files(self.cluster("runs")) if "/" in n})
         for e in ids:
@@ -226,9 +227,11 @@ class MN5:
             sh(["rclone", "copy", "--update", "--exclude", "*.tmp", "--exclude", "log.txt", src, dst])
             # a running job appends to log.txt while it is read, which rclone reports as an error
             sh(["rclone", "copyto", f"{src}/log.txt", f"{dst}/log.txt"], check=False, capture=True)
-            done = "metrics.json" in self.files(src)
-            if done:
-                sh(["rclone", "copy", f"{src}/metrics.json", REPO / "results" / e])
+            names = self.files(src)
+            done = "metrics.json" in names
+            for n in names:  # test and val scores; not the copies kept before a re-scoring
+                if fnmatch(n, "metrics*.json") and not n.endswith("_before_rescore.json"):
+                    sh(["rclone", "copy", f"{src}/{n}", REPO / "results" / e])
             print(f"pulled {e}" + (": finished, results/ updated" if done else ": unfinished"))
 
     def cancel(self, a) -> None:

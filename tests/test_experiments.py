@@ -68,3 +68,12 @@ def test_uncommitted_config_belongs_to_current_user(tmp_path):
     (repo / ".mailmap").write_text("Some One <s@x.org>\n", encoding="utf-8")
     e = {x.exp_id: x for x in collect(repo)}["p4_unet_k4"]
     assert (e.owner, e.added) == ("Some One", dt.date.today().isoformat())
+
+
+def test_validation_scores_alone_are_not_done(tmp_path):
+    repo = _repo(tmp_path)
+    d = repo / "results" / "p4_unet_k4"
+    d.mkdir(parents=True)
+    (d / "metrics_val.json").write_text("{}")
+    exps = {e.exp_id: e for e in collect(repo)}
+    assert (exps["p4_unet_k4"].status, exps["p4_unet_k4"].psnr) == ("val only", "–")
